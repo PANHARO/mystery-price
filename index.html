@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mystery Box Game</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<h1>Pick a Mystery Box</h1>
+
+<div id="stats">
+  <span>Round <span id="rnd">1</span> / 15</span>
+</div>
+
+<div id="stakes-bar">
+  <div class="stake-chip stake-big"    id="chip-big">Big Prize: $3,000</div>
+  <div class="stake-chip stake-small"  id="chip-small">Small Prize: $500</div>
+  <div class="stake-chip stake-deduct" id="chip-deduct">Deduct: $1,500</div>
+</div>
+
+<div id="result-banner">Choose a box!</div>
+
+<div id="boxes-container"></div>
+
+<button id="next-btn" onclick="nextRound()">Next Round</button>
+
+<div id="history">
+  <h3>Round History</h3>
+  <div id="hist-list"></div>
+</div>
+
+<div id="game-over">
+  <div class="go-card">
+    <h2>Game Over!</h2>
+    <p>You completed all 15 rounds.</p>
+    <div class="go-final" id="go-final"></div>
+    <p id="go-msg"></p>
+    <button id="play-again-btn" onclick="initGame()">Play Again</button>
+  </div>
+</div>
+
+<script>
+// ── CONFIG (adjust prizes here) ──────────────────────────
+const START_BALANCE = 0;
+const TOTAL_ROUNDS  = 15;
+
+const BASE = {
+  big:    100000,
+  small:  50000,
+  deduct: 30000,
+};
+
+const GROWTH = {
+  big:    0.25,
+  small:  0.15,
+  deduct: 0.20,
+};
+
+const META = {
+  big:    { label: 'Big Prize',   icon: '🤑' },
+  small:  { label: 'Small Prize', icon: '😊' },
+  deduct: { label: 'Deducted!',   icon: '😱' },
+};
+
+const COLORS = ['red', 'blue', 'green'];
+const NAMES  = ['Red Box', 'Blue Box', 'Green Box'];
+
+// ── STATE ─────────────────────────────────────────────────
+let balance, round, active, assignment, prizes;
+
+function initGame() {
+  balance = START_BALANCE;
+  round   = 1;
+  active  = true;
+  prizes  = { big: BASE.big, small: BASE.small, deduct: BASE.deduct };
+
+  document.getElementById('game-over').classList.remove('show');
+  document.getElementById('hist-list').innerHTML = '';
+  document.getElementById('next-btn').style.display = 'none';
+
+  newRound();
+}
+
+function newRound() {
+  active     = true;
+  assignment = shuffle(['big','small','deduct']);
+  renderBoxes();
+  updateStats();
+  setBanner('Choose a box!', false);
+  document.getElementById('next-btn').style.display = 'none';
+}
+
+function nextRound() {
+  round++;
+  newRound();
+}
+
+// ── SHUFFLE ───────────────────────────────────────────────
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ── RENDER BOXES ──────────────────────────────────────────
+function renderBoxes() {
+  const c = document.getElementById('boxes-container');
+  c.innerHTML = '';
+
+  COLORS.forEach((color, i) => {
+    const key = assignment[i];
+    const meta = META[key];
+    const amt  = prizes[key];
+    const dispAmt = key === 'deduct' ? `-$${fmt(amt)}` : `+$${fmt(amt)}`;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'box-wrapper';
+
+    const box = document.createElement('div');
+    box.className = `box box-${color}`;
+    box.id = `box-${i}`;
+    box.onclick = () => pick(i);
+
+    const inner = document.createElement('div');
+    inner.className = 'box-inner';
+
+    const front = document.createElement('div');
+    front.className = 'box-front';
+    front.innerHTML = makeSVG(color);
+
+    const back = document.createElement('div');
+    back.className = 'box-back';
+    back.innerHTML = `
+      <div class="prize-icon">${meta.icon}</div>
+      <div class="prize-amt">${dispAmt}</div>
+      <div class="prize-lbl">${meta.label}</div>
+    `;
+
+    inner.appendChild(front);
+    inner.appendChild(back);
+    box.appendChild(inner);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'box-label';
+    lbl.textContent = NAMES[i];
+
+    wrapper.appendChild(box);
+    wrapper.appendChild(lbl);
+    c.appendChild(wrapper);
+  });
+}
+
+// ── PICK ──────────────────────────────────────────────────
+function pick(i) {
+  if (!active) return;
+  active = false;
+
+  const key  = assignment[i];
+  const meta = META[key];
+  const amt  = prizes[key];
+
+  // Flip the chosen box
+  document.getElementById(`box-${i}`).classList.add('flipped');
+
+  // Disable all boxes
+  for (let j = 0; j < 3; j++) {
+    const b = document.getElementById(`box-${j}`);
+    if (b) b.classList.add('disabled');
+  }
+
+  // Apply to balance
+  const delta = key === 'deduct' ? -amt : amt;
+  balance += delta;
+
+  // Grow this prize for future rounds
+ prizes.big    = Math.round(prizes.big    * (1 + GROWTH.big));
+prizes.small  = Math.round(prizes.small  * (1 + GROWTH.small));
+prizes.deduct = Math.round(prizes.deduct * (1 + GROWTH.deduct));
+
+  // Result banner
+  let msg;
+  if (key === 'deduct') {
+    msg = `😱 Deducted $${fmt(amt)}!`;
+    setTimeout(() => {
+      const el = document.getElementById('bal');
+      el.classList.add('shake');
+      setTimeout(() => el.classList.remove('shake'), 500);
+    }, 350);
+  } else if (key === 'big') {
+    msg = `🤑 Big Prize! +$${fmt(amt)}`;
+  } else {
+    msg = `😊 Small Prize! +$${fmt(amt)}`;
+  }
+
+  setTimeout(() => {
+    setBanner(msg, true);
+    updateStats();
+    addHistory(round, meta.label, delta, balance);
+
+    if (round >= TOTAL_ROUNDS) {
+      setTimeout(showGameOver, 1200);
+    } else {
+      document.getElementById('next-btn').style.display = 'inline-block';
+    }
+  }, 700);
+}
+
+// ── UI HELPERS ────────────────────────────────────────────
+function updateStats() {
+  document.getElementById('rnd').textContent = round;
+
+  document.getElementById('chip-big').textContent    = `Big Prize: $${fmt(prizes.big)}`;
+  document.getElementById('chip-small').textContent  = `Small Prize: $${fmt(prizes.small)}`;
+  document.getElementById('chip-deduct').textContent = `Deduct: $${fmt(prizes.deduct)}`;
+}
+
+function setBanner(text, animate) {
+  const el = document.getElementById('result-banner');
+  el.textContent = text;
+  if (animate) {
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+  }
+}
+
+function addHistory(r, label, delta, newBal) {
+  const list = document.getElementById('hist-list');
+  const row  = document.createElement('div');
+  row.className = 'hist-row';
+  const cls  = delta >= 0 ? 'pos' : 'neg';
+  const sign = delta >= 0 ? '+' : '-';
+  const negBal = newBal < 0;
+  row.innerHTML = `
+    <span>Round ${r} — ${label}</span>
+    <span class="${cls}">${sign}$${fmt(Math.abs(delta))}</span>
+  `;
+  list.prepend(row);
+}
+
+function showGameOver() {
+  const el  = document.getElementById('go-final');
+  const msg = document.getElementById('go-msg');
+  const neg = balance < 0;
+
+  el.textContent = (neg ? '-' : '') + '$' + fmt(Math.abs(balance));
+  el.className   = 'go-final ' + (neg ? 'neg' : 'pos');
+
+  if (balance > START_BALANCE) {
+    msg.textContent = `Profit: +$${fmt(balance - START_BALANCE)}`;
+  } else if (balance === START_BALANCE) {
+    msg.textContent = 'You broke even!';
+  } else if (balance >= 0) {
+    msg.textContent = `You lost $${fmt(START_BALANCE - balance)} from your start.`;
+  } else {
+    msg.textContent = `Bankrupt by $${fmt(Math.abs(balance))}. Better luck next time!`;
+  }
+
+  document.getElementById('game-over').classList.add('show');
+}
+
+function fmt(n) {
+  return Math.round(n).toLocaleString();
+}
+
+// ── SVG BOX ILLUSTRATIONS ─────────────────────────────────
+function makeSVG(color) {
+  const s = {
+    red:   { top:'#f06070', front:'#e02040', side:'#b01030', lid:'#f88090' },
+    blue:  { top:'#50d8f0', front:'#20b0d0', side:'#1080a0', lid:'#70e4f8' },
+    green: { top:'#80e840', front:'#50c810', side:'#308000', lid:'#96f055' },
+  }[color];
+
+  return `<svg viewBox="0 0 170 170" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%">
+    <!-- lid -->
+    <polygon points="18,44 85,18 152,44 85,70" fill="${s.lid}"/>
+    <polygon points="18,44 85,70 85,86 18,60" fill="${s.top}"/>
+    <polygon points="152,44 85,70 85,86 152,60" fill="${s.side}"/>
+    <!-- body -->
+    <polygon points="18,64 85,90 85,158 18,132" fill="${s.front}"/>
+    <polygon points="152,64 85,90 85,158 152,132" fill="${s.side}"/>
+    <!-- ribbon front -->
+    <polygon points="79,90 91,90 91,158 79,158" fill="rgba(255,255,255,0.28)"/>
+    <!-- ribbon side -->
+    <polygon points="114,70 126,66 126,134 114,138" fill="rgba(255,255,255,0.18)"/>
+    <!-- question marks -->
+    <text x="34" y="136" font-size="40" font-weight="900" fill="white" opacity="0.92" font-family="Arial,sans-serif">?</text>
+    <text x="90" y="126" font-size="30" font-weight="900" fill="white" opacity="0.50" font-family="Arial,sans-serif">?</text>
+  </svg>`;
+}
+
+// ── START ─────────────────────────────────────────────────
+initGame();
+</script>
+</body>
+</html>
