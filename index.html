@@ -187,7 +187,7 @@ prizes.deduct = Math.round(prizes.deduct * (1 + GROWTH.deduct));
   if (key === 'deduct') {
     msg = `😱 Deducted $${fmt(amt)}!`;
     setTimeout(() => {
-      const el = document.getElementById('bal');
+      const el = document.getElementById('chip-deduct');
       el.classList.add('shake');
       setTimeout(() => el.classList.remove('shake'), 500);
     }, 350);
